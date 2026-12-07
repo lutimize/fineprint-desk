@@ -1,0 +1,17 @@
+{
+  "_note": "Synthetic applicant for the demo. Not a real person.",
+  "label": "Applicant A (synthetic)",
+  "born": "2004-03-02",
+  "country": "South Korea",
+  "city": "Busan",
+  "education": "two-year college",
+  "enrolled": true,
+  "owns_business": true,
+  "business_note": "registered one-person sole proprietorship",
+  "works_alone": true,
+  "calendar": [
+    {"date": "2027-01-20", "what": "final exam, all day, Busan"},
+    {"date": "2027-02-05", "what": "award ceremony, Yangpyeong, afternoon"},
+    {"date": "2027-02-19", "what": "on-site pitch, Sejong"}
+  ]
+}

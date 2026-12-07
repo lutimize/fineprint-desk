@@ -1,0 +1,7 @@
+.fineprint/
+__pycache__/
+*.egg-info/
+.venv/
+.env
+build/
+.pytest_cache/

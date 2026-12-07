@@ -1,0 +1,173 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Fine Print trace viewer</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Newsreader:opsz,wght@6..72,400;6..72,500&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#F7F6F3; --surface:#FFFFFF; --line:#EAEAEA; --ink:#2F3437; --ink-strong:#111111; --muted:#6A6965;
+  --red-bg:#FDEBEC; --red:#9F2F2D; --green-bg:#EDF3EC; --green:#346538; --blue-bg:#E1F3FE; --blue:#1F6C9F;
+  --yellow-bg:#FBF3DB; --yellow:#956400;
+  --sans:'SF Pro Display','Helvetica Neue','Segoe UI',Arial,sans-serif;
+  --serif:'Newsreader','Lyon Text',Georgia,serif;
+  --mono:'JetBrains Mono','SF Mono',Consolas,monospace;
+}
+*{box-sizing:border-box}
+html{overflow-x:clip}
+html,body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.6 var(--sans)}
+body::before{content:"";position:fixed;inset:0;pointer-events:none;
+  background:radial-gradient(900px 500px at 85% -10%,rgba(149,100,0,.05),transparent 70%)}
+header{max-width:1200px;margin:0 auto;padding:40px 24px 16px;display:flex;flex-wrap:wrap;gap:12px 32px;align-items:flex-end;justify-content:space-between}
+h1{font:500 40px/1.1 var(--serif);letter-spacing:-.03em;margin:0;color:var(--ink-strong)}
+.sub{color:var(--muted);max-width:52ch;margin:6px 0 0}
+.tabs{display:flex;gap:6px;flex-wrap:wrap}
+.tab{font:500 13px var(--mono);border:1px solid var(--line);background:var(--surface);color:var(--ink);padding:6px 12px;border-radius:6px;cursor:pointer}
+.tab[aria-selected=true]{background:var(--ink-strong);color:#fff;border-color:var(--ink-strong)}
+main{max-width:1200px;margin:0 auto;padding:8px 24px 64px;display:grid;grid-template-columns:330px minmax(0,1fr);gap:20px;align-items:start}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:10px}
+.list{padding:6px}
+.row{display:grid;grid-template-columns:42px minmax(0,1fr) auto;gap:10px;align-items:center;padding:10px;border-radius:6px;cursor:pointer;border:1px solid transparent}
+.row:hover{background:#FBFBFA}
+.row[aria-current=true]{border-color:var(--line);background:#FBFBFA}
+.cid{font:500 12px var(--mono);color:var(--muted)}
+.rt{font-size:14px;line-height:1.35;color:var(--ink-strong)}
+.rt small{display:block;color:var(--muted);font-size:12px;margin-top:2px}
+.pill{font:600 10.5px var(--sans);letter-spacing:.06em;text-transform:uppercase;padding:3px 9px;border-radius:9999px;white-space:nowrap}
+.STOP{background:var(--red-bg);color:var(--red)} .GO{background:var(--green-bg);color:var(--green)}
+.lesson{background:var(--yellow-bg);color:var(--yellow)} .info{background:var(--blue-bg);color:var(--blue)}
+.miss{color:var(--red);font-weight:600}
+.panel{padding:32px}
+.verdict{display:flex;gap:14px;align-items:center;flex-wrap:wrap}
+.big{font:500 13px var(--mono);letter-spacing:.08em;padding:6px 14px;border-radius:6px}
+h2{font:500 30px/1.15 var(--serif);letter-spacing:-.02em;margin:14px 0 6px;color:var(--ink-strong)}
+.summary{font:400 19px/1.5 var(--serif);color:var(--ink);margin:0 0 6px}
+.meta{color:var(--muted);font-size:13px}
+h3{font:600 11.5px var(--sans);letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin:30px 0 10px}
+.reason{border:1px solid var(--line);border-radius:8px;padding:20px 22px;margin-bottom:12px}
+.reason .why{font-weight:600;color:var(--ink-strong);margin:0 0 8px}
+blockquote{margin:0 0 12px;padding:10px 14px;border-left:3px solid var(--ink-strong);background:#FBFBFA;font:400 16px/1.5 var(--serif)}
+blockquote span{display:block;font:500 11.5px var(--mono);color:var(--muted);margin-top:4px}
+dl{display:grid;grid-template-columns:130px 1fr;gap:6px 12px;margin:0;font-size:13.5px}
+dt{color:var(--muted)} dd{margin:0;min-width:0;overflow-wrap:anywhere}
+code,.mono{font:12px var(--mono);background:#F7F6F3;border:1px solid var(--line);border-radius:4px;padding:1px 5px}
+.checks{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:8px}
+.check{border:1px solid var(--line);border-radius:8px;padding:10px 12px;font-size:13px}
+.check b{font:500 11.5px var(--mono);display:block;color:var(--green)}
+table{width:100%;border-collapse:collapse;font-size:12.5px}
+th,td{text-align:left;padding:7px 8px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-weight:600;color:var(--muted);font-size:11px;letter-spacing:.06em;text-transform:uppercase}
+td.n{font-family:var(--mono);text-align:right;white-space:nowrap}
+.scroll{overflow-x:auto}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
+.stat{border:1px solid var(--line);border-radius:8px;padding:14px}
+.stat b{font:500 24px/1.1 var(--serif);display:block;color:var(--ink-strong)}
+.stat span{color:var(--muted);font-size:12px}
+pre.explain{white-space:pre-wrap;font:12.5px/1.55 var(--mono);background:#FBFBFA;border:1px solid var(--line);border-radius:8px;padding:16px;margin:0}
+details summary{cursor:pointer;color:var(--muted);font-size:13px}
+.empty{color:var(--muted);padding:40px}
+.fade{animation:in .5s cubic-bezier(.16,1,.3,1) both}
+@keyframes in{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+@media (prefers-reduced-motion:reduce){.fade{animation:none}}
+@media (max-width:860px){main{grid-template-columns:minmax(0,1fr)}.panel{padding:20px}dl{grid-template-columns:1fr}dt{margin-top:6px}h1{font-size:32px}}
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>Fine Print</h1>
+    <p class="sub">Every GO or STOP from the screening desk, rebuilt from its trace in Meko: the clause, the rule, the lesson and who taught it.</p>
+  </div>
+  <nav class="tabs" id="tabs" aria-label="Batches"></nav>
+</header>
+<main>
+  <section class="card list" id="list" aria-label="Decisions"></section>
+  <section class="card panel" id="panel"><div class="empty">Pick a decision.</div></section>
+</main>
+<script>
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+let data = null, batch = null, current = null;
+
+async function load() {
+  data = await (await fetch("/api/batches")).json();
+  if (!data.batches.length) { $("#list").innerHTML = '<div class="empty">No batches yet. Run <code>fineprint demo</code>.</div>'; return; }
+  const params = new URLSearchParams(location.hash.slice(1));
+  batch = params.get("batch") || data.batches[data.batches.length - 1].batch;
+  tabs(); list(params.get("case"));
+}
+function tabs() {
+  $("#tabs").innerHTML = data.batches.map(b =>
+    `<button class="tab" role="tab" aria-selected="${b.batch === batch}" data-b="${esc(b.batch)}">${esc(b.batch)}</button>`).join("");
+  $("#tabs").querySelectorAll(".tab").forEach(t => t.onclick = () => { batch = t.dataset.b; tabs(); list(); });
+}
+function list(pick) {
+  const b = data.batches.find(x => x.batch === batch);
+  $("#list").innerHTML = b.cases.map((c, i) => `
+    <div class="row fade" style="animation-delay:${i * 40}ms" role="button" tabindex="0" data-c="${esc(c.case)}">
+      <span class="cid">${esc(c.case)}</span>
+      <span class="rt">${esc(c.title)}<small>${c.lessons.length ? "lesson " + esc(c.lessons.join(", ")) : ""}${c.verdict !== c.expected ? ' <span class="miss">missed: label ' + esc(c.expected) + "</span>" : ""}${c.override ? " / overridden" : ""}</small></span>
+      <span class="pill ${esc(c.verdict)}">${esc(c.verdict)}</span>
+    </div>`).join("");
+  $("#list").querySelectorAll(".row").forEach(r => {
+    r.onclick = () => show(r.dataset.c);
+    r.onkeydown = e => { if (e.key === "Enter") show(r.dataset.c); };
+  });
+  show(pick && b.cases.some(c => c.case === pick) ? pick : b.cases[0].case);
+}
+async function show(cid) {
+  current = cid;
+  location.hash = `batch=${encodeURIComponent(batch)}&case=${encodeURIComponent(cid)}`;
+  document.querySelectorAll(".row").forEach(r => r.setAttribute("aria-current", r.dataset.c === cid));
+  $("#panel").innerHTML = '<div class="empty">Reading the trace from Meko...</div>';
+  const res = await (await fetch(`/api/trace?batch=${encodeURIComponent(batch)}&case=${encodeURIComponent(cid)}`)).json();
+  if (current !== cid) return;
+  if (res.error) { $("#panel").innerHTML = `<div class="empty">${esc(res.error)}</div>`; return; }
+  render(res.trace, res.explain, res.expected);
+}
+function evidence(r) {
+  const e = r.evidence || {}, rows = [];
+  rows.push(["Found by", `${esc(r.agent)} agent, rule <code>${esc(r.rule)}</code>`]);
+  if (e.lesson) rows.push(["Lesson", `<span class="pill lesson">learned</span> taught by ${esc(e.lesson.by)} after ${esc(e.lesson.learned_from)}; Meko returned it from ${e.lesson.source === "knowledge_base" ? "shared knowledge" : "memory"} <code>${esc(e.lesson.id)}</code>`]);
+  if (e.policy) rows.push(["Playbook", `${esc(e.policy.text.split("\n")[0].replace(/^#+\s*/, ""))} <code>${esc(e.policy.chunk_id)}</code>`]);
+  if (e.profile_memory_ids && e.profile_memory_ids.length) rows.push(["Applicant fact", e.profile_memory_ids.map(i => `<code>${esc(i)}</code>`).join(" ")]);
+  if (e.amount) rows.push(["Amount", esc(e.amount)]);
+  return `<dl>${rows.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join("")}</dl>`;
+}
+function render(t, text, expected) {
+  const calls = t.steps.length, ms = t.steps.reduce((a, s) => a + s.ms, 0);
+  const tok = t.context_tokens || {};
+  $("#panel").innerHTML = `
+  <div class="fade">
+    <div class="verdict"><span class="big ${esc(t.verdict)}">${esc(t.verdict)}</span>
+      <span class="meta">${esc(t.case_id)} &middot; batch ${esc(t.batch)} &middot; screened as of ${esc(t.as_of)}${expected && expected !== t.verdict ? ' &middot; <span class="miss">label says ' + esc(expected) + "</span>" : ""}</span></div>
+    <h2>${esc(t.title)}</h2>
+    <p class="summary">${esc(t.summary)}</p>
+    <p class="meta">${esc(t.organizer)}</p>
+    ${t.reasons.length ? `<h3>Why it stopped</h3>${t.reasons.map(r => `
+      <div class="reason"><p class="why">${esc(r.why)}</p>
+        <blockquote>${esc(r.clause.text)}<span>${esc(r.clause.ref)}</span></blockquote>${evidence(r)}</div>`).join("")}` : ""}
+    <h3>Checks that passed</h3>
+    <div class="checks">${t.checks.map(c => `<div class="check"><b>${esc(c.rule)} ${esc(c.verdict)}</b>${esc(c.why)}</div>`).join("") || '<span class="meta">None.</span>'}</div>
+    ${t.precedents.length ? `<h3>Precedents Meko recalled</h3>${t.precedents.map(p => `<div class="check">${esc(p.text)}</div>`).join("")}` : ""}
+    ${(t.notes.length || t.unverified.length) ? `<h3>Notes</h3><p>${t.notes.map(esc).join("<br>")}${t.unverified.map(u => '<span class="pill info">unverified</span> ' + esc(u)).join("<br>")}</p>` : ""}
+    <h3>Paper trail</h3>
+    <div class="stats">
+      <div class="stat"><b>${calls}</b><span>Meko calls</span></div>
+      <div class="stat"><b>${ms.toFixed(0)} ms</b><span>in Meko</span></div>
+      <div class="stat"><b>${t.lessons_retrieved.length}</b><span>lessons retrieved</span></div>
+      <div class="stat"><b>${(tok.tokens_sent || 0).toLocaleString()}</b><span>context tokens sent (of ${(tok.tokens_if_raw || 0).toLocaleString()})</span></div>
+    </div>
+    <div class="scroll"><table><thead><tr><th>#</th><th>Agent</th><th>Meko tool</th><th>Returned</th><th class="n">ms</th></tr></thead><tbody>
+      ${t.steps.map((s, i) => `<tr><td class="n">${i + 1}</td><td>${esc(s.agent)}</td><td><code>${esc(s.tool)}</code>${s.ok ? "" : ' <span class="pill STOP">' + esc(s.error) + "</span>"}</td><td>${esc(Object.entries(s.counts || {}).map(([k, v]) => k + " " + v).join(", "))}</td><td class="n">${s.ms}</td></tr>`).join("")}
+    </tbody></table></div>
+    <h3>Plain-English explanation</h3>
+    <details open><summary>As the auditor writes it</summary><pre class="explain">${esc(text)}</pre></details>
+  </div>`;
+}
+load();
+</script>
+</body>
+</html>
