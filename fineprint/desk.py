@@ -165,8 +165,14 @@ class Desk:
         return cache[rule]
 
     def lessons_for(self, text: str, conv_id: str) -> tuple[list[dict], dict]:
-        res = self.call("arbiter", DESK_DP, "context_search", query=text[:1000], conversation_id=conv_id, limit=5)
+        query = text[:1000]
+        res = self.call("arbiter", DESK_DP, "context_search", query=query, conversation_id=conv_id, limit=5)
         results = res.get("results", {}) or {}
+        # Meko Cloud stores a promoted lesson in the knowledge base but does not hand it
+        # back in context_search's knowledge_base bucket, so the knowledge base is asked
+        # directly as well; the search returns the lesson verbatim, trailer included.
+        kb = self.call("arbiter", DESK_DP, "knowledgebase_search", query=query, limit=5)
+        results = {**results, "knowledge_base": (results.get("knowledge_base") or []) + (kb.get("results") or [])}
         found: dict[str, dict] = {}
         for source, key in (("memory", "memory"), ("knowledge_base", "chunk_text")):
             for r in results.get(source) or []:
@@ -216,8 +222,9 @@ class Desk:
                 if sec.lower() == "overview":
                     continue
                 lessons, ts = self.lessons_for(f"{sec}: {text}", arb_conv)
+                one = _token_savings(ts)
                 for k in savings:
-                    savings[k] += int(ts.get(k) or 0)
+                    savings[k] += one[k]
                 for les in lessons:
                     lessons_seen[les["lesson"]] = les
                     for c in n.clauses:
@@ -337,18 +344,36 @@ class Desk:
                         metadata={"kind": "lesson", "lesson": lesson_id, "learned_from": case_id})
         mid = ((add.get("results") or [{}])[0]).get("id")
         promoted = {}
+        searchable = None
         if promote and mid:
             promoted = self.call("reviewer", DESK_DP, "memory_promote", memory_ids=[mid], agent_id="reviewer")
+            searchable = self.wait_until_searchable(lesson_id, summary)
         self.turn(batch, "reviewer", input=f"Override {case_id}: the desk said {old}; the reviewer says {verdict}.",
                   output=text, reasoning="A person read the whole notice and found a rule the screeners missed.",
                   metadata={"case": case_id, "batch": batch, "lesson": lesson_id})
-        entry = {"lesson": lesson_id, "memory_id": mid, "promoted": promoted, "learned_from": case_id,
+        entry = {"lesson": lesson_id, "memory_id": mid, "promoted": promoted, "searchable": searchable,
+                 "learned_from": case_id,
                  "batch": batch, "old_verdict": old, "verdict": verdict, "at": _now()}
         self.state["lessons"].append(entry)
         if b is not None:
             b["override"] = {"verdict": verdict, "lesson": lesson_id}
         self.save()
         return entry
+
+    def wait_until_searchable(self, lesson_id: str, summary: str, timeout_s: float = 90.0) -> dict:
+        """A promoted lesson is embedded before it can be found. Wait for the knowledge
+        base to return it, so the next round really is screened with the lesson in hand."""
+        t0 = time.perf_counter()
+        tries = 0
+        while True:
+            tries += 1
+            res = self.call("arbiter", DESK_DP, "knowledgebase_search", query=f"{lesson_id} {summary}", limit=5)
+            for r in res.get("results") or []:
+                if lesson_id in (r.get("chunk_text") or ""):
+                    return {"found": True, "tries": tries, "waited_ms": round((time.perf_counter() - t0) * 1000, 1)}
+            if time.perf_counter() - t0 >= timeout_s:
+                return {"found": False, "tries": tries, "waited_ms": round((time.perf_counter() - t0) * 1000, 1)}
+            time.sleep(3)
 
     def evaluate(self, batch: str) -> list[dict]:
         rows = []
@@ -364,6 +389,20 @@ class Desk:
         res = self.state["batches"][batch]["cases"][case_id]
         art = self.call("auditor", DESK_DP, "artifact_get", content_hash=res["trace_hash"], agent_id="auditor")
         return json.loads(base64.b64decode(art["content_base64"]))
+
+
+def _token_savings(ts: dict) -> dict:
+    """context_search reports its savings flat offline and per source on Meko Cloud
+    ({"total_tokens": …, "tokens_saved": …, "memory": {"tokens_sent": …}}); read both."""
+    sent = int(ts.get("tokens_sent") or 0)
+    saved = int(ts.get("tokens_saved") or 0)
+    for v in ts.values():
+        if isinstance(v, dict):
+            sent += int(v.get("tokens_sent") or 0)
+            if not ts.get("tokens_saved"):
+                saved += int(v.get("tokens_saved") or 0)
+    raw = int(ts.get("tokens_if_raw") or 0) or sent + saved
+    return {"tokens_sent": sent, "tokens_if_raw": raw, "tokens_saved": saved}
 
 
 def _findings_line(fs: list[N.Finding]) -> str:

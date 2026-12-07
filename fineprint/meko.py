@@ -143,6 +143,12 @@ class MekoClient:
         self.on_call: list[Callable[[dict], None]] = []
         self.tools: list[str] = []
         self.server_info: dict = {}
+        # Meko Cloud nests every tool call under a stored conversation and refuses
+        # calls that carry none ("conversation_id_required"), so one is made on
+        # first use and filled in for every tool whose schema takes it.
+        self.conversation_id: str | None = None
+        self._accepts_conv: set[str] = set()
+        self._booting_conv = False
 
     # --- protocol -------------------------------------------------------
     def connect(self) -> None:
@@ -159,16 +165,40 @@ class MekoClient:
         except MekoError:
             pass
         self._ready = True
+        self.list_tools()
 
     def list_tools(self) -> list[str]:
         self.connect()
         res = self.t.rpc("tools/list", {}) or {}
-        self.tools = [t.get("name") for t in res.get("tools", [])]
+        tools = res.get("tools", [])
+        self.tools = [t.get("name") for t in tools]
+        self._accepts_conv = {t["name"] for t in tools
+                              if t.get("name") and "conversation_id" in (((t.get("inputSchema") or {})
+                                                                          .get("properties")) or {})}
         return self.tools
+
+    def accepts_conversation(self, tool: str) -> bool:
+        return tool in self._accepts_conv
+
+    def trace_conversation(self) -> str | None:
+        """The conversation every call is nested under. Made once, then reused."""
+        if self.conversation_id is None and self._accepts_conv and not self._booting_conv:
+            self._booting_conv = True
+            try:
+                res = self.call("conversation_create", title="Fine Print desk", session_id="fineprint-desk")
+                if isinstance(res, dict):
+                    self.conversation_id = res.get("id") or res.get("conversation_id")
+            finally:
+                self._booting_conv = False
+        return self.conversation_id
 
     def call(self, tool: str, **args) -> Any:
         self.connect()
         args = {k: v for k, v in args.items() if v is not None}
+        if self.accepts_conversation(tool) and not args.get("conversation_id"):
+            cid = self.trace_conversation()
+            if cid:
+                args["conversation_id"] = cid
         if isinstance(args.get("metadata"), dict):
             # Meko Cloud's legacy paths want metadata as a JSON string ("metadata must be a valid JSON string")
             args["metadata"] = json.dumps(args["metadata"], ensure_ascii=False)

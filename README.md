@@ -65,7 +65,7 @@ Then `fineprint serve` opens the trace viewer on `http://127.0.0.1:8765/`.
 | Knowledge base | The screening playbook is uploaded with `knowledgebase_upload_document` (presigned multipart upload, then `knowledgebase_document_status`). Every STOP cites the playbook chunk it applied. |
 | Memory | Applicant facts, decisions (used as precedents for the same organizer), checkpoints, and reviewer lessons. |
 | Learnings and promotion | A reviewer's lesson is promoted with `memory_promote`, so it moves from one person's memory into the datapack's shared knowledge. Later traces record that the lesson came from `knowledge_base`. |
-| `context_search` | The arbiter's only way to learn: one search per notice section returns lessons from memory and shared knowledge, and one memory search returns precedents. Its `token_savings` estimate is kept in each trace. |
+| `context_search` | The arbiter's way to learn: one search per notice section, plus one `knowledgebase_search` for the same section (see *Against Meko Cloud*), returns the lessons that apply, and one memory search returns precedents. Its `token_savings` estimate is kept in each trace. |
 | Conversations | Every agent keeps one conversation per batch; every turn carries input, output, reasoning, plan and metadata (case, verdict, trace hash). |
 | Artifacts | Each decision trace (JSON) and each audit report (Markdown) is stored with `artifact_put`, content-addressed. Explanations and the viewer read them back with `artifact_get`. |
 | Decision traces | Each trace lists every Meko call that produced the decision: agent, tool, arguments, latency, result counts and returned ids. |
@@ -104,9 +104,19 @@ A new lesson: `fineprint review <batch> <case> --lesson L-my-rule --summary "...
 
 `MEKO_MCP_URL` points the client at another Meko, for example a local one (`http://127.0.0.1:7777/mcp` with the token from `meko token`).
 
+### Against Meko Cloud
+
+The whole story above was run against Meko Cloud (`mcp.mekodata.ai`, server 3.2.4, 57 tools) on 2026-12-07: round 1 agreed on 10 of 12, two lessons were promoted, round 2 caught all four, and the viewer screenshots in `docs/` are from that run. Three things the Cloud does that a reading of the API reference does not show, and how the client handles them:
+
+- **Every call is nested under a stored conversation.** A call without `conversation_id` is refused with `conversation_id_required`, so `MekoClient` reads the tool schemas at connect time, makes one conversation on first use, and fills it in for every tool that takes it (`fineprint/meko.py`).
+- **A promoted lesson lives in the knowledge base, but `context_search` does not return it.** Its `knowledge_base` bucket stays empty even with `force_source="knowledge_base"`, while `knowledgebase_search` returns the same lesson verbatim, trailer included. The arbiter therefore asks the knowledge base directly as well as through `context_search`.
+- **A promoted lesson is not searchable the instant `memory_promote` returns.** `review` waits for the knowledge base to return the lesson (up to 90 s) and records how long it took, so the next round really is screened with the lesson in hand.
+
+One more: `memory_search` answers with mem0's extracted facts as well as the rows the desk wrote, so Fine Print keeps its machine-readable fields in a trailer on the text it stores and reads them back from the verbatim rows (`memory_get_all`, `knowledgebase_search`), never from a paraphrase.
+
 ### Offline stand-in (tests only)
 
-Without `MEKO_API_KEY`, the CLI uses `fineprint/fake.py`, an in-process stand-in that implements the tools Fine Print calls with the reply shapes from Meko's own API reference. Its search is a plain TF-IDF cosine. It exists so the tests run anywhere; it is not Meko, and the screenshots in `docs/` were taken from it. The tests also run the real HTTP transport against the stand-in served over MCP Streamable HTTP, in JSON and SSE modes, with bearer auth and a presigned upload.
+Without `MEKO_API_KEY`, the CLI uses `fineprint/fake.py`, an in-process stand-in that implements the tools Fine Print calls with the reply shapes from Meko's own API reference. Its search is a plain TF-IDF cosine. It exists so the tests run anywhere; it is not Meko. The tests also run the real HTTP transport against the stand-in served over MCP Streamable HTTP, in JSON and SSE modes, with bearer auth and a presigned upload.
 
 ```
 pip install -e .[test]
@@ -115,7 +125,7 @@ pytest
 
 ### Free-tier budget
 
-On Meko's Free plan the meters are one-time allowances. One full `fineprint demo` makes 74 `context_search` calls, 83 conversation turns, 50 memory adds and 9 knowledge-base searches (counted on the stand-in, which makes the same calls), so the Free allowances of 1,000 searches and 1,000 turns cover about twelve full demos. A second `setup` reuses the datapacks, so it uses no new datapack slots.
+On Meko's Free plan the meters are one-time allowances. One full `fineprint demo` makes 364 Meko calls: 83 conversation turns, 74 `context_search` calls, 65 knowledge-base searches, 50 memory adds, 42 memory reads, 21 artifact writes and 2 promotions (counted on the stand-in, which makes the same calls). If every search counts against the Free allowance of 1,000, that is about seven full demos; the 1,000-turn allowance covers twelve. A second `setup` reuses the datapacks, so it uses no new datapack slots.
 
 ## Design choices
 
