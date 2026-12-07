@@ -19,7 +19,7 @@ import uuid
 from typing import Any, Callable
 
 MEKO_CLOUD_MCP = "https://mcp.mekodata.ai/mcp"
-USER_AGENT = "fineprint/0.1 (+https://github.com/lutimize/fineprint)"
+USER_AGENT = "fineprint/0.1 (+https://github.com/lutimize/fineprint-desk)"
 PROTOCOL_VERSION = "2025-06-18"
 
 
